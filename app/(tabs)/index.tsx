@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, StyleSheet, FlatList } from 'react-native';
-import { MaterialIcons } from '@expo/vector-icons';
+import { View, Text, StyleSheet, FlatList } from 'react-native';
+// 6.2 Target Structure Imports — Climb out of app/(tabs) to root components folder
+import TaskForm from '../../components/TaskForm';
+import TaskItem from '../../components/TaskItem';
 // Import your configured cloud connection client
 import { supabase } from '../../lib/supabase'; // Adjusted relative path to climb out of (tabs)
 
@@ -43,6 +45,11 @@ export default function HomeScreen() {
     loadTasks(); // Pull latest server data to synchronize UI
   }
 
+  // 6.5 Wrapper function for forward-looking UI action configurations
+  function handleAddTask() {
+    addTask();
+  }
+
   // 5.4 UPDATE — Toggle Completion Column
   async function toggleTask(item: any) {
     const { error } = await supabase
@@ -78,19 +85,8 @@ export default function HomeScreen() {
         <Text style={headerStyles.title}>TaskFlow</Text>
       </View>
 
-      {/* Input Action Form Row */}
-      <View style={styles.inputRow}>
-        <TextInput
-          style={styles.input}
-          placeholder="Enter Task"
-          placeholderTextColor="#A0AEC0"
-          value={task}
-          onChangeText={setTask}
-        />
-        <TouchableOpacity style={styles.addButton} onPress={addTask}>
-          <MaterialIcons name="add" size={22} color="#fff" />
-        </TouchableOpacity>
-      </View>
+      {/* 6.4 Extracted Presentational Form Row */}
+      <TaskForm task={task} setTask={setTask} onAdd={handleAddTask} />
 
       {/* 5.6 PERFORMANCE OPTIMIZATION — Native Recycler FlatList */}
       <FlatList
@@ -98,26 +94,13 @@ export default function HomeScreen() {
         keyExtractor={(item) => item.id.toString()}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
-          <TouchableOpacity
-            onPress={() => toggleTask(item)}
-            onLongPress={() => deleteTask(item.id)}
-            delayLongPress={500} // Requires holding down for half a second to trigger delete
-          >
-            <View style={styles.taskRow}>
-              <MaterialIcons
-                name={item.completed ? 'check-box' : 'check-box-outline-blank'}
-                size={20}
-                color={item.completed ? '#2E5BBA' : '#5A6472'}
-              />
-              <Text style={[
-                styles.taskText,
-                item.completed && styles.taskTextCompleted
-              ]}>
-                {item.title}
-              </Text>
-            </View>
-          </TouchableOpacity>
-        )} // Correct closure sequence for the renderItem configuration
+          /* 6.3 Extracted Presentational Task Row Component */
+          <TaskItem 
+            item={item} 
+            onToggle={toggleTask} 
+            onDelete={deleteTask} 
+          />
+        )}
       />
     </View>
   );
@@ -143,41 +126,5 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingHorizontal: 20,
     backgroundColor: '#fff',
-  },
-  inputRow: {
-    flexDirection: 'row',
-    marginBottom: 20,
-  },
-  input: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: '#ccc',
-    borderRadius: 8,
-    padding: 10,
-    marginRight: 10,
-    fontSize: 16,
-  },
-  addButton: {
-    backgroundColor: '#2E5BBA',
-    borderRadius: 8,
-    paddingHorizontal: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  taskRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    paddingVertical: 14,
-    borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-  },
-  taskText: {
-    fontSize: 16,
-    color: '#2D3748',
-  },
-  taskTextCompleted: {
-    textDecorationLine: 'line-through',
-    color: '#A0AEC0',
   },
 });
