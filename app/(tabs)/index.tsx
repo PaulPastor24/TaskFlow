@@ -1,21 +1,25 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList } from 'react-native';
-// 6.2 Target Structure Imports — Climb out of app/(tabs) to root components folder
-import TaskForm from '../../components/TaskForm';
+import { View, Text, StyleSheet, FlatList, TouchableOpacity } from 'react-native';
+import { MaterialIcons } from '@expo/vector-icons';
+import Toast from 'react-native-toast-message';
+
+// Component imports
+import AddTaskModal from '../../components/AddTaskModal';
 import TaskItem from '../../components/TaskItem';
-// Import your configured cloud connection client
-import { supabase } from '../../lib/supabase'; // Adjusted relative path to climb out of (tabs)
+
+// Configuration clients
+import { supabase } from '../../lib/supabase';
 
 export default function HomeScreen() {
-  const [task, setTask] = useState('');
   const [tasks, setTasks] = useState<any[]>([]);
+  const [modalVisible, setModalVisible] = useState(false);
 
   // 5.2 READ — Load Tasks from Cloud Database
   async function loadTasks() {
     const { data, error } = await supabase
       .from('tasks')
       .select('*')
-      .order('created_at', { ascending: false }); // Newest tasks display first
+      .order('created_at', { ascending: false });
 
     if (error) {
       console.log('Error loading tasks:', error.message);
@@ -24,44 +28,45 @@ export default function HomeScreen() {
     setTasks(data || []);
   }
 
-  // Hook to fetch data automatically when the screen mounts
   useEffect(() => {
     loadTasks();
   }, []);
 
-  // 5.3 CREATE — Insert New Task Row
-  async function addTask() {
-    if (task.trim() === '') return;
-
+  // 5.3 CREATE — Core Database Request Injection
+  async function addTask(title: string) {
     const { error } = await supabase
       .from('tasks')
-      .insert([{ title: task, completed: false }]);
+      .insert([{ title, completed: false }]);
 
     if (error) {
-      console.log('Error adding task:', error.message);
+      Toast.show({ 
+        type: 'error', 
+        text1: 'Could not add task', 
+        text2: error.message 
+      });
       return;
     }
-    setTask(''); // Clean input row
-    loadTasks(); // Pull latest server data to synchronize UI
+
+    setModalVisible(false); // Close UI entry layer
+    loadTasks();            // Refresh dataset matching cloud state
+    Toast.show({ 
+      type: 'success', 
+      text1: 'Task added successfully' 
+    });
   }
 
-  // 6.5 Wrapper function for forward-looking UI action configurations
-  function handleAddTask() {
-    addTask();
-  }
-
-  // 5.4 UPDATE — Toggle Completion Column
+  // 5.4 UPDATE — Toggle Completion Status
   async function toggleTask(item: any) {
     const { error } = await supabase
       .from('tasks')
       .update({ completed: !item.completed })
-      .eq('id', item.id); // Scope explicitly to this row match only
+      .eq('id', item.id);
 
     if (error) {
-      console.log('Error updating task:', error.message);
+      Toast.show({ type: 'error', text1: 'Could not update status' });
       return;
     }
-    loadTasks(); // Synchronize local interface with cloud changes
+    loadTasks();
   }
 
   // 5.5 DELETE — Purge Row from Database
@@ -72,35 +77,48 @@ export default function HomeScreen() {
       .eq('id', id);
 
     if (error) {
-      console.log('Error deleting task:', error.message);
+      Toast.show({ type: 'error', text1: 'Could not delete task' });
       return;
     }
-    loadTasks(); // Synchronize UI array state
+    loadTasks();
+    Toast.show({ 
+      type: 'success', 
+      text1: 'Task deleted' 
+    });
   }
 
   return (
     <View style={styles.container}>
-      {/* Header Visual Region */}
+      {/* Header Visual Region with Add Button */}
       <View style={headerStyles.header}>
         <Text style={headerStyles.title}>TaskFlow</Text>
+        <TouchableOpacity 
+          style={headerStyles.iconButton} 
+          onPress={() => setModalVisible(true)}
+        >
+          <MaterialIcons name="add-circle" size={32} color="#2E5BBA" />
+        </TouchableOpacity>
       </View>
 
-      {/* 6.4 Extracted Presentational Form Row */}
-      <TaskForm task={task} setTask={setTask} onAdd={handleAddTask} />
-
-      {/* 5.6 PERFORMANCE OPTIMIZATION — Native Recycler FlatList */}
+      {/* 5.6 Native Recycler FlatList */}
       <FlatList
         data={tasks}
         keyExtractor={(item) => item.id.toString()}
         showsVerticalScrollIndicator={false}
         renderItem={({ item }) => (
-          /* 6.3 Extracted Presentational Task Row Component */
           <TaskItem 
             item={item} 
             onToggle={toggleTask} 
             onDelete={deleteTask} 
           />
         )}
+      />
+
+      {/* 7.4 Overlay Input Modal Sheet */}
+      <AddTaskModal 
+        visible={modalVisible}
+        onClose={() => setModalVisible(false)}
+        onSubmit={addTask}
       />
     </View>
   );
@@ -113,11 +131,17 @@ const headerStyles = StyleSheet.create({
     marginBottom: 10,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
   },
   title: {
     fontSize: 28,
     fontWeight: 'bold',
     color: '#1F2A44',
+  },
+  iconButton: {
+    padding: 4,
   },
 });
 
